@@ -1,0 +1,24 @@
+# Configuración de despliegue para Render (https://render.com).
+# Render lee este archivo y crea el servicio automáticamente ("Blueprint").
+# También puedes crear el servicio a mano en el panel; este archivo solo lo agiliza.
+services:
+  - type: web
+    name: ogeo
+    runtime: node
+    plan: free
+    # No hay dependencias que instalar (el proyecto no usa npm install),
+    # pero Render exige un buildCommand; este no hace nada y es válido.
+    buildCommand: "echo sin-dependencias"
+    startCommand: "npm start"
+    # Render inyecta la variable PORT; el servidor ya la respeta.
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: GEMINI_MODEL
+        value: "gemini-3.8-flash"
+      - key: AI_PROVIDER
+        value: "auto"
+      # La clave NO va aquí (sería público). La pones en el panel de Render,
+      # marcándola como secreta. Esta línea solo recuerda que hace falta.
+      - key: GEMINI_API_KEY
+        sync: false

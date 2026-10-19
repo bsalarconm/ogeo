@@ -1,0 +1,102 @@
+# Ogeo · Mapea lo que ves
+
+IA asistida para convertir observaciones cotidianas en contribuciones verificables a OpenStreetMap.
+Prototipo para **State of the Map Latam 2026**.
+
+> **IA asistida, no edición automática.** La IA sugiere etiquetas OSM a partir de una foto; la persona confirma, corrige o descarta. Ogeo nunca edita OSM por su cuenta: exporta archivos para revisar y subir con JOSM.
+
+---
+
+## Arrancar en 10 segundos
+
+Requisito único: **Node.js 18 o superior** → https://nodejs.org (versión LTS).
+
+```bash
+python run.py
+```
+
+O ábrelo en Kiro/VS Code y dale ▶ a `run.py`. Se abre `http://localhost:8787` en el navegador.
+No hay `npm install`: el proyecto no tiene dependencias.
+
+Sin claves configuradas, la IA corre en **modo demo** (sugerencias simuladas, marcadas como tal), así que todo el flujo funciona desde el primer momento.
+
+Opciones: `--puerto 9000`, `--no-abrir`, `--sin-recarga`.
+El servidor se reinicia solo cuando editas archivos de `server/`; para cambios en `public/`, basta con recargar el navegador.
+
+## Conectar la IA (Gemini)
+
+Edita el archivo `.env` (se crea solo la primera vez que corres `run.py`):
+
+**Opción A · Google AI Studio (nivel gratuito)**
+1. Crea una clave en https://aistudio.google.com/app/apikey
+2. En `.env`: `GEMINI_API_KEY=tu_clave`
+
+**Opción B · Vertex AI (créditos de Google Cloud)**
+1. En Google Cloud: crea un proyecto, activa la *Vertex AI API* y crea una cuenta de servicio con el rol *Vertex AI User*; descarga su JSON.
+2. En `.env`:
+   ```
+   GOOGLE_GENAI_USE_VERTEXAI=true
+   GOOGLE_CLOUD_PROJECT=id-de-tu-proyecto
+   GOOGLE_CLOUD_LOCATION=us-central1
+   GOOGLE_APPLICATION_CREDENTIALS=C:\ruta\a\cuenta-servicio.json
+   ```
+   (En Render usa `GOOGLE_APPLICATION_CREDENTIALS_JSON` con el contenido del JSON en una línea.)
+
+Para cambiar de proveedor solo cambias variables; el código es el mismo. El chip de la barra superior muestra cuál está activo («IA demo» o «Gemini»). El modelo se cambia con `GEMINI_MODEL`.
+
+## Flujo de la app
+
+1. **Retos**: comercios de barrio, señales de tránsito, accesibilidad, mobiliario urbano.
+2. **Captura**: foto (se reduce a 1280 px antes de enviarse) + GPS + nota breve.
+3. **Sugerencia de la IA**: texto detectado, categoría y etiquetas OSM con confianza y evidencia.
+4. **Validación humana**: editar, quitar o añadir etiquetas y ajustar el punto en el mapa.
+5. **Aportes**: puntos, niveles, métricas del piloto y exportación (.osm para JOSM, GeoJSON, CSV).
+
+Cada aporte guarda lo que sugirió la IA **y** lo que validó la persona. De ahí salen las métricas para la ponencia: precisión de etiquetas, porcentaje de corrección humana y resultados por reto.
+
+## Estructura
+
+```
+ogeo/
+├── run.py               ← arranque con un clic
+├── .env.example         ← configuración (copiar a .env)
+├── DESIGN.md            ← sistema de diseño de referencia
+├── server/
+│   ├── index.js         ← servidor HTTP + API
+│   ├── ai.js            ← IA: demo / AI Studio / Vertex (REST, sin SDK)
+│   ├── mock.js          ← sugerencias simuladas del modo demo
+│   ├── retos.js         ← catálogo de retos (agrega retos aquí)
+│   ├── store.js         ← almacenamiento local (se cambiará por Supabase)
+│   ├── metricas.js      ← comparación IA vs. persona, puntos y niveles
+│   └── exportar.js      ← .osm, GeoJSON y CSV
+├── public/              ← web móvil (HTML + CSS + JS modular, sin compilación)
+│   ├── index.html
+│   ├── css/styles.css
+│   └── js/ app.js, util.js, arte.js (ilustraciones SVG), views/*
+└── data/                ← observaciones.json y fotos/ (se crea solo; no subir a git)
+```
+
+## API
+
+| Método | Ruta | Qué hace |
+|---|---|---|
+| GET | `/api/estado` | Versión y proveedor de IA activo |
+| GET | `/api/retos` | Catálogo de retos |
+| POST | `/api/analizar` | `{reto_id, imagen (dataURL), lat, lon, nota}` → sugerencia de la IA |
+| POST | `/api/observaciones/:id/validar` | `{decision: confirmar\|descartar, etiquetas, lat, lon, nota}` |
+| GET | `/api/observaciones` | Aportes validados |
+| DELETE | `/api/observaciones/:id` | Eliminar un aporte (limpiar pruebas) |
+| GET | `/api/metricas` | Métricas del piloto |
+| GET | `/api/exportar/osm` · `geojson` · `csv` | Descargas |
+
+## Probar en el celular
+
+Con el computador y el celular en la misma red Wi-Fi, abre en el celular la dirección «En tu red» que muestra la consola.
+Por seguridad, los navegadores **solo dan GPS en HTTPS**: por la red local la cámara funciona, pero la ubicación se marca a mano en el mapa.
+Para el piloto en la calle, despliega en Render (HTTPS automático) y tendrás GPS real.
+
+## Próximos pasos
+
+- Supabase: base de datos y almacenamiento de fotos (reemplazar `server/store.js`).
+- Despliegue en Render.
+- Publicación opcional como Notas OSM.
