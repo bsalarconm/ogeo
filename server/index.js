@@ -15,7 +15,7 @@ import { aGeoJSON, aOSM, aCSV } from './exportar.js';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 cargarEnv(RAIZ);
-store.iniciarStore(RAIZ);
+await store.iniciarStore(RAIZ);
 
 const PUERTO = Number(process.env.PORT) || 8787;
 const PUBLICO = path.join(RAIZ, 'public');
@@ -115,7 +115,7 @@ async function api(req, res, url) {
   const m = req.method;
 
   if (m === 'GET' && pathname === '/api/estado') {
-    return responderJSON(res, 200, { app: 'Ogeo', version: VERSION, ia: estadoIA() });
+    return responderJSON(res, 200, { app: 'Ogeo', version: VERSION, ia: estadoIA(), store: store.infoStore() });
   }
 
   if (m === 'GET' && pathname === '/api/retos') {
@@ -136,7 +136,7 @@ async function api(req, res, url) {
 
     const ia = await analizarImagen({ imagenBase64: base64, mime, reto, nota, lat, lon });
     const id = store.nuevoId();
-    const foto = store.guardarFoto(id, Buffer.from(base64, 'base64'));
+    const foto = await store.guardarFoto(id, Buffer.from(base64, 'base64'), reto.id, mime);
     const obs = await store.crear({
       id,
       reto_id: reto.id,
@@ -155,7 +155,7 @@ async function api(req, res, url) {
   // 2) Validar: la persona confirma, corrige o descarta la sugerencia.
   const mValidar = pathname.match(/^\/api\/observaciones\/([a-f0-9]+)\/validar$/);
   if (m === 'POST' && mValidar) {
-    const obs = store.obtener(mValidar[1]);
+    const obs = await store.obtener(mValidar[1]);
     if (!obs) return responderJSON(res, 404, { error: 'Observación no encontrada.' });
     const cuerpo = await leerCuerpo(req);
     const descartada = cuerpo.decision === 'descartar';
@@ -187,18 +187,18 @@ async function api(req, res, url) {
       puntos: PUNTOS[decision],
       validada_en: new Date().toISOString()
     });
-    return responderJSON(res, 200, { observacion: vista(actualizada), metricas: calcularMetricas(store.listar()) });
+    return responderJSON(res, 200, { observacion: vista(actualizada), metricas: calcularMetricas(await store.listar()) });
   }
 
   if (m === 'GET' && pathname === '/api/observaciones') {
-    const todas = store.listar().filter((o) => o.estado === 'validada');
+    const todas = (await store.listar()).filter((o) => o.estado === 'validada');
     todas.sort((a, b) => (b.validada_en || '').localeCompare(a.validada_en || ''));
     return responderJSON(res, 200, todas.map(vista));
   }
 
   const mObs = pathname.match(/^\/api\/observaciones\/([a-f0-9]+)$/);
   if (mObs && m === 'GET') {
-    const obs = store.obtener(mObs[1]);
+    const obs = await store.obtener(mObs[1]);
     return obs ? responderJSON(res, 200, vista(obs)) : responderJSON(res, 404, { error: 'No encontrada.' });
   }
   if (mObs && m === 'DELETE') {
@@ -207,17 +207,17 @@ async function api(req, res, url) {
   }
 
   if (m === 'GET' && pathname === '/api/metricas') {
-    return responderJSON(res, 200, calcularMetricas(store.listar()));
+    return responderJSON(res, 200, calcularMetricas(await store.listar()));
   }
 
   if (m === 'GET' && pathname === '/api/exportar/geojson') {
-    return descargar(res, 'ogeo-aportes.geojson', 'application/geo+json', JSON.stringify(aGeoJSON(store.listar()), null, 2));
+    return descargar(res, 'ogeo-aportes.geojson', 'application/geo+json', JSON.stringify(aGeoJSON(await store.listar()), null, 2));
   }
   if (m === 'GET' && pathname === '/api/exportar/osm') {
-    return descargar(res, 'ogeo-aportes.osm', 'application/xml', aOSM(store.listar()));
+    return descargar(res, 'ogeo-aportes.osm', 'application/xml', aOSM(await store.listar()));
   }
   if (m === 'GET' && pathname === '/api/exportar/csv') {
-    return descargar(res, 'ogeo-piloto.csv', 'text/csv; charset=utf-8', '﻿' + aCSV(store.listar()));
+    return descargar(res, 'ogeo-piloto.csv', 'text/csv; charset=utf-8', '﻿' + aCSV(await store.listar()));
   }
 
   return responderJSON(res, 404, { error: 'Ruta no encontrada.' });
@@ -230,7 +230,19 @@ const servidor = http.createServer(async (req, res) => {
   try {
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     if (url.pathname.startsWith('/fotos/')) {
-      if (servirArchivo(res, store.dirFotos(), decodeURIComponent(url.pathname.slice(7)), true)) return;
+      const ruta = decodeURIComponent(url.pathname.slice(7));
+      // Supabase: redirigir a una URL firmada temporal del bucket privado.
+      const firmada = await store.urlFirmadaFoto(ruta);
+      if (firmada) {
+        res.writeHead(302, { Location: firmada, 'Cache-Control': 'no-store' });
+        return res.end();
+      }
+      // JSON local: servir el binario directo.
+      const foto = await store.leerFoto(ruta);
+      if (foto) {
+        res.writeHead(200, { 'Content-Type': foto.tipo, 'Cache-Control': 'public, max-age=86400' });
+        return res.end(foto.buffer);
+      }
       return responderJSON(res, 404, { error: 'Foto no encontrada.' });
     }
     const relativo = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname.slice(1));
@@ -253,11 +265,13 @@ function ipLocal() {
 
 servidor.listen(PUERTO, '0.0.0.0', () => {
   const ia = estadoIA();
+  const st = store.infoStore();
   const ip = ipLocal();
   console.log('');
   console.log('  Ogeo está corriendo');
   console.log(`  ➜ En este computador:  http://localhost:${PUERTO}`);
   if (ip) console.log(`  ➜ En tu red (celular):  http://${ip}:${PUERTO}`);
   console.log(`  ➜ IA: ${ia.proveedor === 'mock' ? 'modo demo (sin clave)' : `${ia.proveedor} · ${ia.modelo}`}${ia.listo ? '' : ` · FALTA: ${ia.faltantes.join(', ')}`}`);
+  console.log(`  ➜ Datos: ${st.backend === 'supabase' ? `Supabase (${st.detalle})` : 'archivos locales (data/)'}`);
   console.log('');
 });

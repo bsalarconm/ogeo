@@ -29,8 +29,10 @@ export function aviso(texto, ms = 3200) {
   temporizador = setTimeout(() => el.classList.remove('visible'), ms);
 }
 
-// Reduce la foto a máx. 1280 px y JPEG: menos datos móviles y menos tokens de IA.
-export async function comprimirFoto(archivo, maximo = 1280, calidad = 0.82) {
+// Reduce la foto (lado mayor máx. 1600 px, JPEG ~0.8) antes de enviarla.
+// La misma imagen comprimida se usa para la IA y para subir a Supabase Storage:
+// el backend la guarda tal cual, sin volver a procesarla.
+export async function comprimirFoto(archivo, maximo = 1600, calidad = 0.8) {
   let fuente;
   try {
     fuente = await createImageBitmap(archivo, { imageOrientation: 'from-image' });

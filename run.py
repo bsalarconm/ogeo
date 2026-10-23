@@ -60,6 +60,28 @@ def preparar_env() -> None:
         print("  • Creé el archivo .env a partir de .env.example (modo demo hasta que pongas una clave).")
 
 
+def _valor_env(clave: str) -> str:
+    """Lee una variable del entorno o del .env (sin cargar dependencias)."""
+    if os.environ.get(clave):
+        return os.environ[clave]
+    env = RAIZ / ".env"
+    if env.exists():
+        for linea in env.read_text(encoding="utf-8").splitlines():
+            limpia = linea.strip()
+            if limpia.startswith(f"{clave}="):
+                valor = limpia.split("=", 1)[1].strip().strip('"').strip("'")
+                return valor
+    return ""
+
+
+def avisar_almacenamiento() -> None:
+    """Dice si Ogeo usará Supabase o archivos locales, para que no haya sorpresas."""
+    if _valor_env("SUPABASE_URL") and _valor_env("SUPABASE_SERVICE_ROLE_KEY"):
+        print("  • Datos: Supabase (tabla observaciones + bucket de fotos).")
+    else:
+        print("  • Datos: archivos locales en data/ (pon SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY para usar Supabase).")
+
+
 def puerto_libre(puerto: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         return s.connect_ex(("127.0.0.1", puerto)) != 0
@@ -101,6 +123,7 @@ def main() -> None:
     print("\n  Ogeo · Mapea lo que ves\n")
     node, acepta_watch = verificar_node()
     preparar_env()
+    avisar_almacenamiento()
 
     puerto = args.puerto or int(os.environ.get("PORT", 0) or 0) or 8787
     if not puerto_libre(puerto):

@@ -44,10 +44,32 @@ Edita el archivo `.env` (se crea solo la primera vez que corres `run.py`):
 
 Para cambiar de proveedor solo cambias variables; el código es el mismo. El chip de la barra superior muestra cuál está activo («IA demo» o «Gemini»). El modelo se cambia con `GEMINI_MODEL`.
 
+## Almacenamiento: local o Supabase
+
+Ogeo elige el backend al arrancar, según el entorno:
+
+- **Sin variables de Supabase** (por defecto): guarda las observaciones en `data/observaciones.json` y las fotos en `data/fotos/`. Ideal para desarrollo local.
+- **Con Supabase**: si defines `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`, guarda las observaciones en la tabla `observaciones` y las fotos en el bucket privado `fotos`. Las fotos se sirven por `/fotos/<ruta>` con un redirect a una URL firmada temporal.
+
+No hace falta instalar nada: Ogeo habla con Supabase por su API REST (PostgREST) y de Storage usando `fetch` nativo, sin SDK.
+
+**Configurar (en `.env` o en Render):**
+
+```
+SUPABASE_URL=https://TU-PROYECTO.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=sb_secret_...   # o la service_role legacy
+SUPABASE_BUCKET=fotos
+SUPABASE_URL_FIRMADA_SEG=3600             # opcional
+```
+
+Los valores salen del panel de Supabase → **Project Settings → API**. La clave secreta va solo en el servidor; **nunca** en el frontend ni en Git. La base de datos (tabla `observaciones` con RLS y bucket privado `fotos`) se crea con el SQL del proyecto.
+
+El frontend reduce la foto a **1600 px de lado mayor, JPEG ~0.8** antes de enviarla; esa misma imagen se usa para la IA y se sube a Storage tal cual (el backend no la reprocesa).
+
 ## Flujo de la app
 
 1. **Retos**: comercios de barrio, señales de tránsito, accesibilidad, mobiliario urbano.
-2. **Captura**: foto (se reduce a 1280 px antes de enviarse) + GPS + nota breve.
+2. **Captura**: foto (se reduce a 1600 px antes de enviarse) + GPS + nota breve.
 3. **Sugerencia de la IA**: texto detectado, categoría y etiquetas OSM con confianza y evidencia.
 4. **Validación humana**: editar, quitar o añadir etiquetas y ajustar el punto en el mapa.
 5. **Aportes**: puntos, niveles, métricas del piloto y exportación (.osm para JOSM, GeoJSON, CSV).
@@ -66,7 +88,9 @@ ogeo/
 │   ├── ai.js            ← IA: demo / AI Studio / Vertex (REST, sin SDK)
 │   ├── mock.js          ← sugerencias simuladas del modo demo
 │   ├── retos.js         ← catálogo de retos (agrega retos aquí)
-│   ├── store.js         ← almacenamiento local (se cambiará por Supabase)
+│   ├── store.js         ← selector de almacenamiento (elige JSON o Supabase)
+│   ├── store_json.js    ← backend de archivos locales (data/)
+│   ├── store_supabase.js← backend de Supabase (REST + Storage, sin SDK)
 │   ├── metricas.js      ← comparación IA vs. persona, puntos y niveles
 │   └── exportar.js      ← .osm, GeoJSON y CSV
 ├── public/              ← web móvil (HTML + CSS + JS modular, sin compilación)
@@ -80,7 +104,7 @@ ogeo/
 
 | Método | Ruta | Qué hace |
 |---|---|---|
-| GET | `/api/estado` | Versión y proveedor de IA activo |
+| GET | `/api/estado` | Versión, proveedor de IA y backend de datos activo |
 | GET | `/api/retos` | Catálogo de retos |
 | POST | `/api/analizar` | `{reto_id, imagen (dataURL), lat, lon, nota}` → sugerencia de la IA |
 | POST | `/api/observaciones/:id/validar` | `{decision: confirmar\|descartar, etiquetas, lat, lon, nota}` |
@@ -97,6 +121,6 @@ Para el piloto en la calle, despliega en Render (HTTPS automático) y tendrás G
 
 ## Próximos pasos
 
-- Supabase: base de datos y almacenamiento de fotos (reemplazar `server/store.js`).
+- ~~Supabase: base de datos y almacenamiento de fotos.~~ ✓ Hecho (ver «Almacenamiento»).
 - Despliegue en Render.
 - Publicación opcional como Notas OSM.
