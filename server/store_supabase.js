@@ -140,9 +140,14 @@ export async function urlFirmadaFoto(ruta) {
     body: JSON.stringify({ expiresIn: URL_FIRMADA_SEG })
   });
   if (!r.ok) await fallo(r, 'firmar URL de foto');
-  const { signedURL } = await r.json();
-  // signedURL viene relativa (/storage/v1/object/sign/...); la volvemos absoluta.
-  return signedURL.startsWith('http') ? signedURL : `${URL_BASE}${signedURL}`;
+  const datos = await r.json();
+  // La API de Storage devuelve la propiedad como signedURL (o signedUrl según versión).
+  let firmada = datos.signedURL || datos.signedUrl || '';
+  if (firmada.startsWith('http')) return firmada;
+  // Viene relativa como "/object/sign/..."; hay que anteponer "/storage/v1".
+  if (!firmada.startsWith('/')) firmada = `/${firmada}`;
+  if (!firmada.startsWith('/storage/v1')) firmada = `/storage/v1${firmada}`;
+  return `${URL_BASE}${firmada}`;
 }
 
 // En Supabase no servimos el binario directo; index.js redirige a la URL firmada.
