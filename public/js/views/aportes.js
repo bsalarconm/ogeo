@@ -103,11 +103,18 @@ export async function vistaAportes(raiz) {
   raiz.querySelector('#lista').addEventListener('click', async (e) => {
     const id = e.target.closest('[data-borrar]')?.dataset.borrar;
     if (!id || !confirm('¿Eliminar este aporte? Esta acción no se puede deshacer.')) return;
+    let token = sessionStorage.getItem('ogeo_admin_token') || '';
+    if (!token) {
+      token = (prompt('Para eliminar, escribe el token de administración:') || '').trim();
+      if (!token) return;
+      sessionStorage.setItem('ogeo_admin_token', token);
+    }
     try {
-      await api(`/api/observaciones/${id}`, { method: 'DELETE' });
+      await api(`/api/observaciones/${id}`, { method: 'DELETE', headers: { 'X-Admin-Token': token } });
       aviso('Aporte eliminado');
       vistaAportes(raiz);
     } catch (err) {
+      sessionStorage.removeItem('ogeo_admin_token');
       aviso(err.message);
     }
   });

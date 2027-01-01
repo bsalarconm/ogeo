@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: "Si usas Ogeo, por favor cítalo de la siguiente manera. / If you use Ogeo, please cite it as below."
+type: software
+title: "Ogeo"
+abstract: "Ogeo es una aplicación web móvil que usa inteligencia artificial asistida para convertir observaciones cotidianas en contribuciones verificables a OpenStreetMap. A partir de una foto, la ubicación y una nota breve, la IA sugiere texto detectado, categoría y etiquetas de OpenStreetMap. La persona confirma, corrige o descarta cada sugerencia. Ogeo nunca edita OpenStreetMap por su cuenta: exporta archivos .osm para JOSM, GeoJSON y CSV. Prototipo desarrollado para State of the Map Latam 2026."
+version: "0.1.0"
+date-released: 2026-10-27
+authors:
+  - family-names: "Alarcón Manrique"
+    given-names: "Brian Santiago"
+    affiliation: "Universidad Distrital Francisco José de Caldas"
+  - family-names: "Pinto Culma"
+    given-names: "Diana Ximena"
+    affiliation: "Universidad Distrital Francisco José de Caldas"
+repository-code: "https://github.com/bsalarconm/ogeo"
+url: "https://ogeo.onrender.com/"
+license: MIT
+keywords:
+  - "Ogeo"
+  - "OpenStreetMap"
+  - "inteligencia artificial"
+  - "artificial intelligence"
+  - "cartografía colaborativa"
+  - "collaborative mapping"
+  - "información geográfica voluntaria"
+  - "volunteered geographic information"
+  - "Supabase"
+  - "Node.js"

@@ -66,6 +66,17 @@ Los valores salen del panel de Supabase → **Project Settings → API**. La cla
 
 El frontend reduce la foto a **1600 px de lado mayor, JPEG ~0.8** antes de enviarla; esa misma imagen se usa para la IA y se sube a Storage tal cual (el backend no la reprocesa).
 
+## Token de administración
+
+El público puede ver los aportes y enviar contribuciones nuevas. Eliminar un aporte o reescribir uno ya validado exige el secreto `ADMIN_TOKEN`.
+
+1. Genera un valor largo y aleatorio (por ejemplo `openssl rand -hex 32`).
+2. En local, ponlo en `.env`: `ADMIN_TOKEN=...`
+3. En Render: abre el servicio → **Environment** → **Add Environment Variable** → clave `ADMIN_TOKEN` y el valor secreto. El Blueprint (`render.yaml`) declara la variable con `sync: false`, así que Render no la lee del repositorio: hay que escribirla en el panel y redesplegar.
+4. Si `ADMIN_TOKEN` no está definido, esas operaciones se rechazan (403). Un token ausente o incorrecto responde 401.
+
+El cliente envía el token en `X-Admin-Token` o en `Authorization: Bearer <token>`. En la pantalla de aportes, **Eliminar** pide el token solo cuando hace falta y no lo guarda fuera de la sesión del navegador.
+
 ## Flujo de la app
 
 1. **Retos**: comercios de barrio, señales de tránsito, accesibilidad, mobiliario urbano.
@@ -82,6 +93,9 @@ Cada aporte guarda lo que sugirió la IA **y** lo que validó la persona. De ah�
 ogeo/
 ├── run.py               ← arranque con un clic
 ├── .env.example         ← configuración (copiar a .env)
+├── LICENSE              ← MIT
+├── CITATION.cff         ← cómo citar Ogeo
+├── .zenodo.json         ← metadatos para Zenodo
 ├── DESIGN.md            ← sistema de diseño de referencia
 ├── server/
 │   ├── index.js         ← servidor HTTP + API
@@ -108,10 +122,13 @@ ogeo/
 | GET | `/api/retos` | Catálogo de retos |
 | POST | `/api/analizar` | `{reto_id, imagen (dataURL), lat, lon, nota}` → sugerencia de la IA |
 | POST | `/api/observaciones/:id/validar` | `{decision: confirmar\|descartar, etiquetas, lat, lon, nota}` |
-| GET | `/api/observaciones` | Aportes validados |
-| DELETE | `/api/observaciones/:id` | Eliminar un aporte (limpiar pruebas) |
+| GET | `/api/observaciones` | Aportes validados (vista pública) |
+| GET | `/api/observaciones/:id` | Un aporte (hace falta para validar) |
+| DELETE | `/api/observaciones/:id` | Eliminar un aporte. Requiere `ADMIN_TOKEN` |
 | GET | `/api/metricas` | Métricas del piloto |
 | GET | `/api/exportar/osm` · `geojson` · `csv` | Descargas |
+
+La primera validación (`POST /api/observaciones/:id/validar`) sigue siendo pública: forma parte del envío. Volver a validar un aporte ya cerrado requiere `ADMIN_TOKEN`.
 
 ## Probar en el celular
 
