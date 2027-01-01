@@ -81,6 +81,19 @@ export async function actualizar(id, cambios) {
   return filas[0] || null;
 }
 
+// PATCH condicional: solo escribe si la fila sigue en estado pendiente.
+export async function actualizarSiPendiente(id, cambios) {
+  const url = `${REST()}?id=eq.${encodeURIComponent(id)}&estado=eq.pendiente`;
+  const r = await fetch(url, {
+    method: 'PATCH',
+    headers: cabeceras({ 'Content-Type': 'application/json', Prefer: 'return=representation' }),
+    body: JSON.stringify(cambios)
+  });
+  if (!r.ok) await fallo(r, 'actualizar observación pendiente');
+  const filas = await r.json();
+  return filas[0] || null;
+}
+
 export async function obtener(id) {
   const url = `${REST()}?id=eq.${encodeURIComponent(id)}&limit=1`;
   const r = await fetch(url, { headers: cabeceras() });

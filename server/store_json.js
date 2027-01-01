@@ -100,6 +100,18 @@ export async function actualizar(id, cambios) {
   });
 }
 
+// Actualiza solo si sigue pendiente. Devuelve null si no existe o ya no está pendiente.
+export async function actualizarSiPendiente(id, cambios) {
+  return enCola(() => {
+    const lista = leer();
+    const i = lista.findIndex((o) => o.id === id);
+    if (i === -1 || lista[i].estado !== 'pendiente') return null;
+    lista[i] = { ...lista[i], ...cambios };
+    escribir(lista);
+    return lista[i];
+  });
+}
+
 export async function eliminar(id) {
   return enCola(() => {
     const lista = leer();
