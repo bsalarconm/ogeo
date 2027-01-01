@@ -5,6 +5,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { cargarEnv } from './env.js';
 import { RETOS, buscarReto } from './retos.js';
@@ -20,7 +21,14 @@ await store.iniciarStore(RAIZ);
 const PUERTO = Number(process.env.PORT) || 8787;
 const PUBLICO = path.join(RAIZ, 'public');
 const LIMITE_CUERPO = 12 * 1024 * 1024;
+const LIMITE_JSON = 64 * 1024;
 const VERSION = '0.1.0';
+const VENTANA_MS = 60_000;
+const LIMITE_API = 180;
+const LIMITE_ANALIZAR = 12;
+const LIMITE_VALIDAR = 40;
+const LIMITE_ADMIN = 30;
+const ventanas = new Map();
 
 const TIPOS = {
   '.html': 'text/html; charset=utf-8',
@@ -52,26 +60,95 @@ function descargar(res, nombre, tipo, contenido) {
   res.end(contenido);
 }
 
-function leerCuerpo(req) {
+function ipCliente(req) {
+  const forwarded = String(req.headers['x-forwarded-for'] || '')
+    .split(',')[0]
+    .trim();
+  return forwarded || req.socket.remoteAddress || 'desconocida';
+}
+
+function limitar(ip, clave, maximo) {
+  const ahora = Date.now();
+  if (ventanas.size > 4000) {
+    for (const [k, v] of ventanas) if (ahora - v.inicio > VENTANA_MS) ventanas.delete(k);
+  }
+  const id = `${clave}:${ip}`;
+  let entrada = ventanas.get(id);
+  if (!entrada || ahora - entrada.inicio > VENTANA_MS) {
+    entrada = { inicio: ahora, n: 0 };
+    ventanas.set(id, entrada);
+  }
+  entrada.n += 1;
+  return entrada.n <= maximo;
+}
+
+function tokenAdminConfigurado() {
+  return String(process.env.ADMIN_TOKEN || '').trim();
+}
+
+function tokenDePeticion(req) {
+  const auth = String(req.headers.authorization || '');
+  if (/^bearer\s+/i.test(auth)) return auth.replace(/^bearer\s+/i, '').trim();
+  const header = req.headers['x-admin-token'];
+  return header ? String(header).trim() : '';
+}
+
+function tokenCoincide(recibido, esperado) {
+  const a = crypto.createHash('sha256').update(recibido).digest();
+  const b = crypto.createHash('sha256').update(esperado).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+// Operaciones destructivas o administrativas. Sin ADMIN_TOKEN se rechazan.
+function exigirAdmin(req, res) {
+  const esperado = tokenAdminConfigurado();
+  if (!esperado) {
+    responderJSON(res, 403, { error: 'Operación administrativa desactivada: falta ADMIN_TOKEN.' });
+    return false;
+  }
+  const recibido = tokenDePeticion(req);
+  if (!recibido || !tokenCoincide(recibido, esperado)) {
+    responderJSON(res, 401, { error: 'Se requiere un token de administración.' });
+    return false;
+  }
+  return true;
+}
+
+function leerCuerpo(req, limite = LIMITE_CUERPO) {
   return new Promise((resolve, reject) => {
+    let cerrado = false;
+    const fallar = (err) => {
+      if (cerrado) return;
+      cerrado = true;
+      reject(err);
+    };
+    const declarado = Number(req.headers['content-length']);
+    if (Number.isFinite(declarado) && declarado > limite) {
+      fallar(Object.assign(new Error('El cuerpo de la petición es demasiado grande.'), { status: 413 }));
+      req.resume();
+      return;
+    }
     const partes = [];
     let tam = 0;
     req.on('data', (c) => {
+      if (cerrado) return;
       tam += c.length;
-      if (tam > LIMITE_CUERPO) {
-        reject(Object.assign(new Error('La foto es demasiado grande.'), { status: 413 }));
-        req.destroy();
+      if (tam > limite) {
+        fallar(Object.assign(new Error('El cuerpo de la petición es demasiado grande.'), { status: 413 }));
+        req.resume();
       } else partes.push(c);
     });
     req.on('end', () => {
+      if (cerrado) return;
       try {
         const texto = Buffer.concat(partes).toString('utf8');
+        cerrado = true;
         resolve(texto ? JSON.parse(texto) : {});
       } catch {
-        reject(Object.assign(new Error('Cuerpo JSON inválido.'), { status: 400 }));
+        fallar(Object.assign(new Error('Cuerpo JSON inválido.'), { status: 400 }));
       }
     });
-    req.on('error', reject);
+    req.on('error', fallar);
   });
 }
 
@@ -113,6 +190,21 @@ function vista(o) {
 async function api(req, res, url) {
   const { pathname } = url;
   const m = req.method;
+  const ip = ipCliente(req);
+
+  if (!limitar(ip, 'api', LIMITE_API)) {
+    res.setHeader('Retry-After', '60');
+    return responderJSON(res, 429, { error: 'Demasiadas peticiones. Espera un momento.' });
+  }
+
+  // PUT, PATCH y DELETE son administrativas: hace falta ADMIN_TOKEN.
+  if (m === 'PUT' || m === 'PATCH' || m === 'DELETE') {
+    if (!limitar(ip, 'admin', LIMITE_ADMIN)) {
+      res.setHeader('Retry-After', '60');
+      return responderJSON(res, 429, { error: 'Demasiadas peticiones. Espera un momento.' });
+    }
+    if (!exigirAdmin(req, res)) return;
+  }
 
   if (m === 'GET' && pathname === '/api/estado') {
     return responderJSON(res, 200, { app: 'Ogeo', version: VERSION, ia: estadoIA(), store: store.infoStore() });
@@ -124,7 +216,11 @@ async function api(req, res, url) {
 
   // 1) Analizar: recibe la foto, la guarda y devuelve la sugerencia de la IA.
   if (m === 'POST' && pathname === '/api/analizar') {
-    const cuerpo = await leerCuerpo(req);
+    if (!limitar(ip, 'analizar', LIMITE_ANALIZAR)) {
+      res.setHeader('Retry-After', '60');
+      return responderJSON(res, 429, { error: 'Demasiadas fotos seguidas. Espera un momento.' });
+    }
+    const cuerpo = await leerCuerpo(req, LIMITE_CUERPO);
     const reto = buscarReto(cuerpo.reto_id);
     if (!reto) return responderJSON(res, 400, { error: 'Reto desconocido.' });
     const coincidencia = /^data:(image\/[a-z+]+);base64,(.+)$/i.exec(cuerpo.imagen || '');
@@ -155,9 +251,15 @@ async function api(req, res, url) {
   // 2) Validar: la persona confirma, corrige o descarta la sugerencia.
   const mValidar = pathname.match(/^\/api\/observaciones\/([a-f0-9]+)\/validar$/);
   if (m === 'POST' && mValidar) {
+    if (!limitar(ip, 'validar', LIMITE_VALIDAR)) {
+      res.setHeader('Retry-After', '60');
+      return responderJSON(res, 429, { error: 'Demasiadas peticiones. Espera un momento.' });
+    }
     const obs = await store.obtener(mValidar[1]);
     if (!obs) return responderJSON(res, 404, { error: 'Observación no encontrada.' });
-    const cuerpo = await leerCuerpo(req);
+    // La primera validación forma parte del envío público. Reescribir un aporte ya validado es una actualización.
+    if (obs.estado === 'validada' && !exigirAdmin(req, res)) return;
+    const cuerpo = await leerCuerpo(req, LIMITE_JSON);
     const descartada = cuerpo.decision === 'descartar';
     const finales = {};
     for (const [k, v] of Object.entries(descartada ? {} : cuerpo.etiquetas || {})) {
@@ -273,5 +375,6 @@ servidor.listen(PUERTO, '0.0.0.0', () => {
   if (ip) console.log(`  ➜ En tu red (celular):  http://${ip}:${PUERTO}`);
   console.log(`  ➜ IA: ${ia.proveedor === 'mock' ? 'modo demo (sin clave)' : `${ia.proveedor} · ${ia.modelo}`}${ia.listo ? '' : ` · FALTA: ${ia.faltantes.join(', ')}`}`);
   console.log(`  ➜ Datos: ${st.backend === 'supabase' ? `Supabase (${st.detalle})` : 'archivos locales (data/)'}`);
+  console.log(`  ➜ Admin: ${tokenAdminConfigurado() ? 'ADMIN_TOKEN configurado' : 'sin ADMIN_TOKEN (eliminar y reescribir aportes queda bloqueado)'}`);
   console.log('');
 });

@@ -1,0 +1,51 @@
+{
+  "title": "Ogeo",
+  "upload_type": "software",
+  "description": "<p><strong>Español</strong></p><p>Ogeo es una aplicación web móvil que usa inteligencia artificial asistida para convertir observaciones cotidianas en contribuciones verificables a OpenStreetMap. A partir de una foto, la ubicación y una nota breve, la IA sugiere texto detectado, categoría y etiquetas de OpenStreetMap. La persona confirma, corrige o descarta cada sugerencia. Ogeo nunca edita OpenStreetMap por su cuenta: exporta archivos .osm para JOSM, GeoJSON y CSV. Prototipo desarrollado para State of the Map Latam 2026.</p><p><strong>English</strong></p><p>Ogeo is a mobile web application that uses assisted artificial intelligence to turn everyday observations into verifiable contributions to OpenStreetMap. From a photo, a location and a short note, the AI suggests detected text, a category and OpenStreetMap tags. The user confirms, corrects or discards each suggestion. Ogeo never edits OpenStreetMap on its own: it exports .osm files for JOSM, GeoJSON and CSV. Prototype developed for State of the Map Latam 2026.</p>",
+  "creators": [
+    {
+      "name": "Alarcón Manrique, Brian Santiago",
+      "affiliation": "Universidad Distrital Francisco José de Caldas"
+    },
+    {
+      "name": "Pinto Culma, Diana Ximena",
+      "affiliation": "Universidad Distrital Francisco José de Caldas"
+    }
+  ],
+  "access_right": "open",
+  "license": "MIT",
+  "version": "0.1.0",
+  "publication_date": "2026-10-27",
+  "keywords": [
+    "Ogeo",
+    "OpenStreetMap",
+    "inteligencia artificial",
+    "artificial intelligence",
+    "cartografía colaborativa",
+    "collaborative mapping",
+    "información geográfica voluntaria",
+    "volunteered geographic information",
+    "Supabase",
+    "Node.js"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://pretalx.cienciaenmexico.com/sotmlatam2026/talk/ZF7VXQ/",
+      "relation": "isDocumentedBy",
+      "scheme": "url",
+      "resource_type": "presentation"
+    },
+    {
+      "identifier": "https://github.com/bsalarconm/ogeo",
+      "relation": "isSupplementTo",
+      "scheme": "url",
+      "resource_type": "software"
+    },
+    {
+      "identifier": "https://ogeo.onrender.com/",
+      "relation": "isSupplementedBy",
+      "scheme": "url",
+      "resource_type": "software"
+    }
+  ]
+}

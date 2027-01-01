@@ -22,3 +22,6 @@ services:
       # marcándola como secreta. Esta línea solo recuerda que hace falta.
       - key: GEMINI_API_KEY
         sync: false
+      # Token de administración. No va en Git: se escribe en el panel de Render.
+      - key: ADMIN_TOKEN
+        sync: false

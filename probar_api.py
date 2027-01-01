@@ -141,13 +141,15 @@ def info(msg):
     print(f"  {color('•', GRIS)} {msg}")
 
 
-def pedir(url, metodo="GET", cuerpo=None, timeout=10):
+def pedir(url, metodo="GET", cuerpo=None, timeout=10, headers_extra=None):
     """Hace una petición y devuelve (status, datos_json_o_texto, error)."""
     datos = None
     headers = {"Accept": "application/json"}
     if cuerpo is not None:
         datos = json.dumps(cuerpo).encode("utf-8")
         headers["Content-Type"] = "application/json"
+    if headers_extra:
+        headers.update(headers_extra)
     req = urllib.request.Request(url, data=datos, headers=headers, method=metodo)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -254,9 +256,14 @@ def probar_analizar(base, reto_id):
         sug = ia.get("sugerencia", {})
         info(f"Elemento sugerido: {sug.get('elemento')} · etiquetas: {len(sug.get('etiquetas', []))}")
         # Limpiamos la observación de prueba para no ensuciar los datos.
-        s2, _, e2 = pedir(f"{base}/api/observaciones/{datos['id']}", metodo="DELETE")
+        # Borrar exige ADMIN_TOKEN; sin él el servidor responde 401/403.
+        token = os.environ.get("ADMIN_TOKEN") or leer_env().get("ADMIN_TOKEN", "")
+        extra = {"X-Admin-Token": token} if token else None
+        s2, _, e2 = pedir(f"{base}/api/observaciones/{datos['id']}", metodo="DELETE", headers_extra=extra)
         if s2 == 200:
             info("Observación de prueba eliminada.")
+        elif s2 in (401, 403):
+            info("No se borró la observación de prueba: hace falta ADMIN_TOKEN.")
         else:
             info(f"No se pudo borrar la observación de prueba (código {s2 or e2}). Puedes borrarla desde la app.")
     else:
