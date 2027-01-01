@@ -43,4 +43,5 @@ export const listar = () => activo.listar();
 export const obtener = (id) => activo.obtener(id);
 export const crear = (obs) => activo.crear(obs);
 export const actualizar = (id, cambios) => activo.actualizar(id, cambios);
+export const actualizarSiPendiente = (id, cambios) => activo.actualizarSiPendiente(id, cambios);
 export const eliminar = (id) => activo.eliminar(id);

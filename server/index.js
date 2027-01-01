@@ -142,8 +142,9 @@ function leerCuerpo(req, limite = LIMITE_CUERPO) {
       if (cerrado) return;
       try {
         const texto = Buffer.concat(partes).toString('utf8');
+        const datos = texto ? JSON.parse(texto) : {};
         cerrado = true;
-        resolve(texto ? JSON.parse(texto) : {});
+        resolve(datos);
       } catch {
         fallar(Object.assign(new Error('Cuerpo JSON inválido.'), { status: 400 }));
       }
@@ -258,7 +259,7 @@ async function api(req, res, url) {
     const obs = await store.obtener(mValidar[1]);
     if (!obs) return responderJSON(res, 404, { error: 'Observación no encontrada.' });
     // La primera validación forma parte del envío público. Reescribir un aporte ya validado es una actualización.
-    if (obs.estado === 'validada' && !exigirAdmin(req, res)) return;
+    if (obs.estado !== 'pendiente' && !exigirAdmin(req, res)) return;
     const cuerpo = await leerCuerpo(req, LIMITE_JSON);
     const descartada = cuerpo.decision === 'descartar';
     const finales = {};
@@ -277,7 +278,7 @@ async function api(req, res, url) {
     }
     const comparacion = compararEtiquetas(obs.ia.sugerencia.etiquetas, finales);
     const decision = clasificar(descartada, comparacion);
-    const actualizada = await store.actualizar(obs.id, {
+    const cambios = {
       estado: 'validada',
       decision,
       etiquetas_finales: finales,
@@ -288,7 +289,15 @@ async function api(req, res, url) {
       punto_movido: lat !== obs.lat || lon !== obs.lon,
       puntos: PUNTOS[decision],
       validada_en: new Date().toISOString()
-    });
+    };
+    // Solo la transición pendiente → validada es pública. Si otra petición ganó la carrera, hace falta ADMIN_TOKEN.
+    let actualizada = obs.estado === 'pendiente' ? await store.actualizarSiPendiente(obs.id, cambios) : null;
+    if (!actualizada) {
+      const actual = await store.obtener(obs.id);
+      if (!actual) return responderJSON(res, 404, { error: 'Observación no encontrada.' });
+      if (!exigirAdmin(req, res)) return;
+      actualizada = await store.actualizar(obs.id, cambios);
+    }
     return responderJSON(res, 200, { observacion: vista(actualizada), metricas: calcularMetricas(await store.listar()) });
   }
 
